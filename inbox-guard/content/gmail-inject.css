@@ -1,0 +1,140 @@
+/* ─── InboxGuard Gmail Injection Styles ──────────────────────── */
+
+.ig-fab {
+  position: fixed;
+  bottom: 24px;
+  right: 24px;
+  z-index: 9999;
+  font-family: 'Google Sans', Roboto, -apple-system, sans-serif;
+}
+
+.ig-fab-btn {
+  width: 52px;
+  height: 52px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #00C9A7, #00B894);
+  border: none;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 16px rgba(0, 201, 167, 0.35), 0 2px 4px rgba(0, 0, 0, 0.1);
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ig-fab-btn:hover {
+  transform: scale(1.08);
+  box-shadow: 0 6px 24px rgba(0, 201, 167, 0.45), 0 3px 8px rgba(0, 0, 0, 0.15);
+}
+
+.ig-fab-btn:active {
+  transform: scale(0.96);
+}
+
+.ig-fab-menu {
+  position: absolute;
+  bottom: 62px;
+  right: 0;
+  background: #1A1E27;
+  border: 1px solid #2A2F3C;
+  border-radius: 12px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 220px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  animation: igSlideUp 0.2s ease;
+}
+
+@keyframes igSlideUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ig-fab-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: none;
+  border: none;
+  border-radius: 8px;
+  color: #E8ECF4;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background 0.15s;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.ig-fab-item:hover {
+  background: #222833;
+}
+
+/* ─── Notification Bar ───────────────────────────────────────── */
+
+.ig-notification {
+  position: fixed;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  background: #1A1E27;
+  border: 1px solid #00C9A740;
+  border-radius: 12px;
+  color: #E8ECF4;
+  font-family: 'Google Sans', Roboto, -apple-system, sans-serif;
+  font-size: 13px;
+  font-weight: 500;
+  z-index: 99999;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.4);
+  animation: igSlideUp 0.3s ease;
+  transition: all 0.3s ease;
+  max-width: 500px;
+}
+
+.ig-notif-icon {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+.ig-notif-close {
+  flex-shrink: 0;
+  background: none;
+  border: none;
+  color: #5C6478;
+  cursor: pointer;
+  font-size: 14px;
+  padding: 2px 4px;
+  margin-left: 8px;
+  border-radius: 4px;
+  transition: color 0.15s;
+}
+
+.ig-notif-close:hover {
+  color: #E8ECF4;
+}
+
+/* ─── Email Row Badges ───────────────────────────────────────── */
+
+.ig-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  font-size: 12px;
+  opacity: 0.7;
+  cursor: pointer;
+  transition: opacity 0.15s;
+  vertical-align: middle;
+}
+
+.ig-badge:hover {
+  opacity: 1;
+}
