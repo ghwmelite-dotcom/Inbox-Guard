@@ -17,7 +17,7 @@ const GROQ_API_URL = 'https://api.groq.com/openai/v1/chat/completions';
 
 // ─── Default Categories ──────────────────────────────────────────
 
-export const DEFAULT_CATEGORIES = [
+const DEFAULT_CATEGORIES = [
   { id: 'important', label: '🔴 Important', color: { bg: '#d93025', text: '#ffffff' }, description: 'Urgent or high-priority messages requiring immediate attention' },
   { id: 'work', label: '💼 Work', color: { bg: '#1a73e8', text: '#ffffff' }, description: 'Professional, colleagues, clients, business communication' },
   { id: 'personal', label: '💚 Personal', color: { bg: '#0d652d', text: '#ffffff' }, description: 'Friends, family, personal matters' },
@@ -31,7 +31,7 @@ export const DEFAULT_CATEGORIES = [
 
 // ─── Provider Configuration ──────────────────────────────────────
 
-export const AI_PROVIDERS = {
+const AI_PROVIDERS = {
   gemini: {
     name: 'Google Gemini Flash',
     description: 'Free tier: 15 req/min, 1M tokens/min',
@@ -57,7 +57,7 @@ export const AI_PROVIDERS = {
 
 // ─── Settings Management ─────────────────────────────────────────
 
-export async function getSettings() {
+async function getSettings() {
   return new Promise((resolve) => {
     chrome.storage.local.get(['ig_settings'], (result) => {
       resolve(result.ig_settings || {
@@ -75,7 +75,7 @@ export async function getSettings() {
   });
 }
 
-export async function saveSettings(settings) {
+async function saveSettings(settings) {
   return new Promise((resolve) => {
     chrome.storage.local.set({ ig_settings: settings }, resolve);
   });
@@ -87,7 +87,7 @@ export async function saveSettings(settings) {
  * Classify emails using the configured AI provider with automatic fallback
  * Provider chain: Gemini → Groq → Rules
  */
-export async function classifyEmails(emails, settings, categories = DEFAULT_CATEGORIES) {
+async function classifyEmails(emails, settings, categories = DEFAULT_CATEGORIES) {
   const provider = settings.aiProvider || 'gemini';
   const errors = [];
 
@@ -359,7 +359,7 @@ function classifyWithRules(emails, categories) {
 
 // ─── Spam Score Calculator ───────────────────────────────────────
 
-export function calculateSpamScore(senderData) {
+function calculateSpamScore(senderData) {
   let score = 0;
   if (senderData.count > 20) score += 30;
   else if (senderData.count > 10) score += 20;
@@ -377,7 +377,7 @@ export function calculateSpamScore(senderData) {
 
 // ─── Analytics Generator ─────────────────────────────────────────
 
-export function generateAnalytics(categorizedEmails, subscriptions) {
+function generateAnalytics(categorizedEmails, subscriptions) {
   const analytics = {
     totalScanned: categorizedEmails.length,
     categoryBreakdown: {},
@@ -411,7 +411,7 @@ export function generateAnalytics(categorizedEmails, subscriptions) {
 
 // ─── Categorization History ──────────────────────────────────────
 
-export async function saveCategorization(messageId, category) {
+async function saveCategorization(messageId, category) {
   return new Promise((resolve) => {
     chrome.storage.local.get(['ig_categorizations'], (result) => {
       const data = result.ig_categorizations || {};
@@ -427,7 +427,7 @@ export async function saveCategorization(messageId, category) {
   });
 }
 
-export async function getCategorization(messageId) {
+async function getCategorization(messageId) {
   return new Promise((resolve) => {
     chrome.storage.local.get(['ig_categorizations'], (result) => {
       resolve(result.ig_categorizations?.[messageId] || null);

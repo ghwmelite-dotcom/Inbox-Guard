@@ -7,7 +7,7 @@ const GMAIL_API_BASE = 'https://www.googleapis.com/gmail/v1/users/me';
 
 // ─── Authentication ──────────────────────────────────────────────
 
-export async function getAuthToken(interactive = true) {
+async function getAuthToken(interactive = true) {
   return new Promise((resolve, reject) => {
     chrome.identity.getAuthToken({ interactive }, (token) => {
       if (chrome.runtime.lastError) {
@@ -19,7 +19,7 @@ export async function getAuthToken(interactive = true) {
   });
 }
 
-export async function revokeAuthToken() {
+async function revokeAuthToken() {
   const token = await getAuthToken(false);
   return new Promise((resolve) => {
     chrome.identity.removeCachedAuthToken({ token }, () => {
@@ -71,7 +71,7 @@ async function gmailRequest(endpoint, options = {}) {
  * @param {number} maxResults - Max messages to return
  * @param {string} pageToken - Pagination token
  */
-export async function listMessages(query = '', maxResults = 50, pageToken = '') {
+async function listMessages(query = '', maxResults = 50, pageToken = '') {
   const params = new URLSearchParams({ maxResults: maxResults.toString() });
   if (query) params.set('q', query);
   if (pageToken) params.set('pageToken', pageToken);
@@ -83,14 +83,14 @@ export async function listMessages(query = '', maxResults = 50, pageToken = '') 
  * @param {string} messageId
  * @param {string} format - 'full', 'metadata', 'minimal'
  */
-export async function getMessage(messageId, format = 'metadata') {
+async function getMessage(messageId, format = 'metadata') {
   return gmailRequest(`/messages/${messageId}?format=${format}`);
 }
 
 /**
  * Get message with specific metadata headers only
  */
-export async function getMessageHeaders(messageId) {
+async function getMessageHeaders(messageId) {
   const params = new URLSearchParams({
     format: 'metadata',
     metadataHeaders: ['From', 'Subject', 'List-Unsubscribe', 'List-Unsubscribe-Post', 'Date', 'To'].join('&metadataHeaders='),
@@ -101,7 +101,7 @@ export async function getMessageHeaders(messageId) {
 /**
  * Batch get multiple messages (up to 100)
  */
-export async function batchGetMessages(messageIds, format = 'metadata') {
+async function batchGetMessages(messageIds, format = 'metadata') {
   const token = await getAuthToken(false);
   const boundary = 'batch_inbox_guard';
 
@@ -124,7 +124,7 @@ export async function batchGetMessages(messageIds, format = 'metadata') {
 /**
  * Modify message labels (add/remove)
  */
-export async function modifyMessage(messageId, addLabelIds = [], removeLabelIds = []) {
+async function modifyMessage(messageId, addLabelIds = [], removeLabelIds = []) {
   return gmailRequest(`/messages/${messageId}/modify`, {
     method: 'POST',
     body: JSON.stringify({ addLabelIds, removeLabelIds }),
@@ -134,14 +134,14 @@ export async function modifyMessage(messageId, addLabelIds = [], removeLabelIds 
 /**
  * Trash a message
  */
-export async function trashMessage(messageId) {
+async function trashMessage(messageId) {
   return gmailRequest(`/messages/${messageId}/trash`, { method: 'POST' });
 }
 
 /**
  * Batch modify multiple messages
  */
-export async function batchModifyMessages(messageIds, addLabelIds = [], removeLabelIds = []) {
+async function batchModifyMessages(messageIds, addLabelIds = [], removeLabelIds = []) {
   return gmailRequest('/messages/batchModify', {
     method: 'POST',
     body: JSON.stringify({ ids: messageIds, addLabelIds, removeLabelIds }),
@@ -151,7 +151,7 @@ export async function batchModifyMessages(messageIds, addLabelIds = [], removeLa
 /**
  * Batch delete messages (permanent — use with caution)
  */
-export async function batchDeleteMessages(messageIds) {
+async function batchDeleteMessages(messageIds) {
   return gmailRequest('/messages/batchDelete', {
     method: 'POST',
     body: JSON.stringify({ ids: messageIds }),
@@ -160,11 +160,11 @@ export async function batchDeleteMessages(messageIds) {
 
 // ─── Label Operations ────────────────────────────────────────────
 
-export async function listLabels() {
+async function listLabels() {
   return gmailRequest('/labels');
 }
 
-export async function createLabel(name, color = null) {
+async function createLabel(name, color = null) {
   const body = {
     name,
     labelListVisibility: 'labelShow',
@@ -179,20 +179,20 @@ export async function createLabel(name, color = null) {
   });
 }
 
-export async function deleteLabel(labelId) {
+async function deleteLabel(labelId) {
   return gmailRequest(`/labels/${labelId}`, { method: 'DELETE' });
 }
 
 // ─── Profile & Stats ─────────────────────────────────────────────
 
-export async function getProfile() {
+async function getProfile() {
   return gmailRequest('/profile');
 }
 
 /**
  * Get inbox statistics
  */
-export async function getInboxStats() {
+async function getInboxStats() {
   const [inbox, unread, spam, trash] = await Promise.all([
     gmailRequest('/labels/INBOX'),
     gmailRequest('/labels/UNREAD'),
@@ -214,7 +214,7 @@ export async function getInboxStats() {
 /**
  * Extract unsubscribe info from message headers
  */
-export function extractUnsubscribeInfo(message) {
+function extractUnsubscribeInfo(message) {
   const headers = message.payload?.headers || [];
   const getHeader = (name) => headers.find((h) => h.name.toLowerCase() === name.toLowerCase())?.value;
 
@@ -269,7 +269,7 @@ function parseEmailAddress(raw) {
 /**
  * Perform one-click unsubscribe (RFC 8058)
  */
-export async function oneClickUnsubscribe(unsubscribeUrl) {
+async function oneClickUnsubscribe(unsubscribeUrl) {
   try {
     const response = await fetch(unsubscribeUrl, {
       method: 'POST',
@@ -285,7 +285,7 @@ export async function oneClickUnsubscribe(unsubscribeUrl) {
 /**
  * Scan inbox for emails with unsubscribe headers
  */
-export async function scanForSubscriptions(maxMessages = 200) {
+async function scanForSubscriptions(maxMessages = 200) {
   const subscriptions = new Map(); // Keyed by sender email
 
   let pageToken = '';
