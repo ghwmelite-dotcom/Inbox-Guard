@@ -214,50 +214,61 @@ async function scanSubscriptions(maxMessages = 200) {
     const listResp = await gmailFetch(`/messages?${params}`, token);
     if (!listResp.messages) break;
 
-    for (const msg of listResp.messages) {
-      const full = await gmailFetch(
-        `/messages/${msg.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=List-Unsubscribe&metadataHeaders=List-Unsubscribe-Post&metadataHeaders=Date`,
-        token
+    for (let i = 0; i < listResp.messages.length; i += 20) {
+      const subBatch = listResp.messages.slice(i, i + 20);
+      const fullMessages = await Promise.all(
+        subBatch.map((msg) =>
+          gmailFetch(
+            `/messages/${msg.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=List-Unsubscribe&metadataHeaders=List-Unsubscribe-Post&metadataHeaders=Date`,
+            token
+          ).catch(() => null)
+        )
       );
 
-      const headers = full.payload?.headers || [];
-      const getH = (n) => headers.find((h) => h.name.toLowerCase() === n.toLowerCase())?.value;
+      for (let j = 0; j < subBatch.length; j++) {
+        const msg = subBatch[j];
+        const full = fullMessages[j];
+        if (!full) { scanned++; continue; }
 
-      const from = getH('From') || '';
-      const subject = getH('Subject') || '';
-      const listUnsub = getH('List-Unsubscribe') || '';
-      const listUnsubPost = getH('List-Unsubscribe-Post') || '';
+        const headers = full.payload?.headers || [];
+        const getH = (n) => headers.find((h) => h.name.toLowerCase() === n.toLowerCase())?.value;
 
-      if (listUnsub) {
-        const urls = [];
-        const mailtos = [];
-        const matches = listUnsub.match(/<([^>]+)>/g) || [];
-        matches.forEach((m) => {
-          const v = m.slice(1, -1);
-          if (v.startsWith('http')) urls.push(v);
-          else if (v.startsWith('mailto:')) mailtos.push(v);
-        });
+        const from = getH('From') || '';
+        const subject = getH('Subject') || '';
+        const listUnsub = getH('List-Unsubscribe') || '';
+        const listUnsubPost = getH('List-Unsubscribe-Post') || '';
 
-        const emailMatch = from.match(/(?:(.+?)\s*)?<([^>]+)>/);
-        const senderEmail = emailMatch ? emailMatch[2] : from.trim();
-        const senderName = emailMatch ? emailMatch[1]?.trim().replace(/"/g, '') : '';
-
-        if (subscriptions.has(senderEmail)) {
-          subscriptions.get(senderEmail).count += 1;
-        } else {
-          subscriptions.set(senderEmail, {
-            messageId: msg.id,
-            from: { name: senderName, email: senderEmail },
-            subject,
-            count: 1,
-            hasUnsubscribe: true,
-            unsubscribeUrls: urls,
-            unsubscribeMailto: mailtos,
-            supportsOneClick: listUnsubPost?.includes('One-Click'),
+        if (listUnsub) {
+          const urls = [];
+          const mailtos = [];
+          const matches = listUnsub.match(/<([^>]+)>/g) || [];
+          matches.forEach((m) => {
+            const v = m.slice(1, -1);
+            if (v.startsWith('http')) urls.push(v);
+            else if (v.startsWith('mailto:')) mailtos.push(v);
           });
+
+          const emailMatch = from.match(/(?:(.+?)\s*)?<([^>]+)>/);
+          const senderEmail = emailMatch ? emailMatch[2] : from.trim();
+          const senderName = emailMatch ? emailMatch[1]?.trim().replace(/"/g, '') : '';
+
+          if (subscriptions.has(senderEmail)) {
+            subscriptions.get(senderEmail).count += 1;
+          } else {
+            subscriptions.set(senderEmail, {
+              messageId: msg.id,
+              from: { name: senderName, email: senderEmail },
+              subject,
+              count: 1,
+              hasUnsubscribe: true,
+              unsubscribeUrls: urls,
+              unsubscribeMailto: mailtos,
+              supportsOneClick: listUnsubPost?.includes('One-Click'),
+            });
+          }
         }
+        scanned++;
       }
-      scanned++;
     }
 
     pageToken = listResp.nextPageToken;
@@ -305,20 +316,33 @@ async function scanAndCategorize(maxMessages = 50) {
 
   // Get message details
   const emails = [];
-  for (const msg of listResp.messages.slice(0, maxMessages)) {
-    const full = await gmailFetch(
-      `/messages/${msg.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`,
-      token
+  const messagesToFetch = listResp.messages.slice(0, maxMessages);
+  for (let i = 0; i < messagesToFetch.length; i += 20) {
+    const subBatch = messagesToFetch.slice(i, i + 20);
+    const fullMessages = await Promise.all(
+      subBatch.map((msg) =>
+        gmailFetch(
+          `/messages/${msg.id}?format=metadata&metadataHeaders=From&metadataHeaders=Subject`,
+          token
+        ).catch(() => null)
+      )
     );
-    const headers = full.payload?.headers || [];
-    const getH = (n) => headers.find((h) => h.name.toLowerCase() === n.toLowerCase())?.value;
 
-    emails.push({
-      id: msg.id,
-      from: getH('From') || '',
-      subject: getH('Subject') || '',
-      snippet: full.snippet || '',
-    });
+    for (let j = 0; j < subBatch.length; j++) {
+      const msg = subBatch[j];
+      const full = fullMessages[j];
+      if (!full) continue;
+
+      const headers = full.payload?.headers || [];
+      const getH = (n) => headers.find((h) => h.name.toLowerCase() === n.toLowerCase())?.value;
+
+      emails.push({
+        id: msg.id,
+        from: getH('From') || '',
+        subject: getH('Subject') || '',
+        snippet: full.snippet || '',
+      });
+    }
   }
 
   // Classify in batches of 20
