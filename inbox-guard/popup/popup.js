@@ -10,6 +10,10 @@ let subscriptions = [];
 let selectedSubs = new Set();
 let settings = {};
 
+let isScanning = false;
+let isCategorizing = false;
+let isCleaning = false;
+
 // ─── DOM Helpers ─────────────────────────────────────────────────
 
 const $ = (sel) => document.querySelector(sel);
@@ -205,6 +209,9 @@ function renderLastScanResults(subs) {
 // ─── Subscription Scanning ───────────────────────────────────────
 
 async function handleScan() {
+  if (isScanning) return;
+  isScanning = true;
+
   const scanBtn = $('#scanBtn');
   scanBtn.disabled = true;
 
@@ -233,6 +240,8 @@ async function handleScan() {
   } else {
     showToast(`Found ${subscriptions.length} subscriptions in ${result.totalScanned} emails`, 'success');
   }
+
+  isScanning = false;
 }
 
 function updateScanProgress(scanned, total) {
@@ -362,6 +371,9 @@ async function handleBatchUnsubscribe() {
 // ─── AI Categorization ───────────────────────────────────────────
 
 async function handleCategorize() {
+  if (isCategorizing) return;
+  isCategorizing = true;
+
   const btn = $('#categorizeBtn');
   btn.disabled = true;
   showLoading('Running AI categorization...');
@@ -378,6 +390,8 @@ async function handleCategorize() {
 
   renderCategorizedEmails(result.categorized || []);
   showToast(`Categorized ${result.total} emails`, 'success');
+
+  isCategorizing = false;
 }
 
 function renderCategorizedEmails(emails) {
@@ -421,6 +435,9 @@ function renderCategorizedEmails(emails) {
 // ─── Bulk Cleanup ────────────────────────────────────────────────
 
 async function handleCleanup() {
+  if (isCleaning) return;
+  isCleaning = true;
+
   const olderThanDays = parseInt($('#cleanupAge').value);
   const action = $('#cleanupAction').value;
   const onlyRead = $('#cleanupOnlyRead').checked;
@@ -452,6 +469,8 @@ async function handleCleanup() {
     `;
     await loadDashboardData();
   }
+
+  isCleaning = false;
 }
 
 // ─── Settings ────────────────────────────────────────────────────
