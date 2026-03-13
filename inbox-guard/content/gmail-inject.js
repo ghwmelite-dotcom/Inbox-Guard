@@ -9,6 +9,12 @@
   const BADGE_CLASS = 'ig-badge';
   const INJECTED_ATTR = 'data-ig-injected';
 
+  let processTimeout = null;
+  function debouncedProcessRows() {
+    if (processTimeout) clearTimeout(processTimeout);
+    processTimeout = setTimeout(processNewEmailRows, 300);
+  }
+
   // ─── Observer: Watch for Gmail DOM changes ──────────────────
 
   let observer = null;
@@ -28,7 +34,8 @@
     observer = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         if (mutation.addedNodes.length > 0) {
-          processNewEmailRows();
+          debouncedProcessRows();
+          break;
         }
       }
     });
@@ -81,18 +88,31 @@
         switch (action) {
           case 'scan':
             chrome.runtime.sendMessage({ action: 'scanSubscriptions', maxMessages: 100 }, (result) => {
+              if (chrome.runtime.lastError || !result) {
+                showGmailNotification('InboxGuard: Could not connect. Try opening the extension popup first.');
+                return;
+              }
               showGmailNotification(`Found ${result.subscriptions?.length || 0} subscriptions. Open InboxGuard to manage them.`);
             });
             break;
           case 'categorize':
             chrome.runtime.sendMessage({ action: 'scanAndCategorize', maxMessages: 30 }, (result) => {
+              if (chrome.runtime.lastError || !result) {
+                showGmailNotification('InboxGuard: Could not connect. Try opening the extension popup first.');
+                return;
+              }
               if (result.error) showGmailNotification(result.error);
               else showGmailNotification(`Categorized ${result.total} emails!`);
             });
             break;
           case 'cleanup':
             chrome.runtime.sendMessage({ action: 'bulkCleanup', options: { olderThanDays: 30, onlyRead: true, action: 'archive' } }, (result) => {
-              showGmailNotification(`Archived ${result.cleaned} old emails.`);
+              if (chrome.runtime.lastError || !result) {
+                showGmailNotification('InboxGuard: Could not connect. Try opening the extension popup first.');
+                return;
+              }
+              if (result.error) showGmailNotification(result.error);
+              else showGmailNotification(`Archived ${result.cleaned} old emails.`);
             });
             break;
           case 'open':
@@ -144,6 +164,10 @@
 
             if (confirm(`Unsubscribe from ${match.from.name || email}?\n\nThis sender has sent you ${match.count} emails.`)) {
               chrome.runtime.sendMessage({ action: 'unsubscribe', subscription: match }, (result) => {
+                if (chrome.runtime.lastError || !result) {
+                  showGmailNotification('Could not reach InboxGuard. Try opening the extension popup first.');
+                  return;
+                }
                 if (result.success) {
                   badge.textContent = '✅';
                   badge.title = 'Unsubscribed!';
@@ -181,9 +205,10 @@
           <circle cx="14" cy="12" r="2" fill="#00C9A7"/>
         </svg>
       </div>
-      <span>${message}</span>
+      <span class="ig-notif-text"></span>
       <button class="ig-notif-close">✕</button>
     `;
+    notif.querySelector('.ig-notif-text').textContent = message;
 
     document.body.appendChild(notif);
 
