@@ -326,7 +326,7 @@ async function scanAndCategorize(maxMessages = 50) {
   for (let i = 0; i < emails.length; i += 20) {
     const batch = emails.slice(i, i + 20);
     try {
-      const classifications = await classifyEmailsBatchFree(batch, ig_settings);
+      const classifications = await classifyEmails(batch, ig_settings, ig_settings.categories || DEFAULT_CATEGORIES);
       for (const cls of classifications) {
         const email = batch[cls.index];
         if (email) {
@@ -342,6 +342,35 @@ async function scanAndCategorize(maxMessages = 50) {
     }
   }
 
+  // Apply Gmail labels to categorized emails
+  if (results.length > 0) {
+    try {
+      const labelMap = await ensureInboxGuardLabels();
+      const token = await getToken();
+
+      // Group messages by category for batch labeling
+      const categoryGroups = {};
+      for (const email of results) {
+        if (!categoryGroups[email.category]) categoryGroups[email.category] = [];
+        categoryGroups[email.category].push(email.id);
+      }
+
+      for (const [category, messageIds] of Object.entries(categoryGroups)) {
+        const labelId = labelMap[category];
+        if (!labelId) continue;
+
+        // Batch apply label (Gmail supports up to 1000 per batch)
+        await gmailFetch('/messages/batchModify', token, {
+          method: 'POST',
+          body: JSON.stringify({ ids: messageIds, addLabelIds: [labelId] }),
+        });
+      }
+    } catch (labelErr) {
+      console.error('[InboxGuard] Failed to apply labels:', labelErr);
+      // Non-fatal — categorization results are still valid
+    }
+  }
+
   // Update stats
   const { ig_stats } = await chrome.storage.local.get(['ig_stats']);
   if (ig_stats) {
@@ -351,112 +380,6 @@ async function scanAndCategorize(maxMessages = 50) {
   }
 
   return { categorized: results, total: results.length };
-}
-
-/**
- * Multi-provider email classifier
- * Falls through: Gemini → Groq → Rules
- */
-async function classifyEmailsBatchFree(emails, settings) {
-  const provider = settings.aiProvider || 'gemini';
-  const categories = settings.categories || [];
-  const categoryList = categories.map((c) => `- "${c.id}": ${c.description || c.label}`).join('\n');
-  const emailList = emails.map((e, i) => `[${i}] From: ${e.from} | Subject: ${e.subject} | Snippet: ${e.snippet || ''}`).join('\n');
-
-  const systemPrompt = `You are an email classifier. Respond ONLY with valid JSON array. No markdown, no preamble.\n\nCategories:\n${categoryList}\n\nFormat: [{"index":0,"category":"id","confidence":0.9}]`;
-  const userPrompt = `Classify:\n${emailList}`;
-
-  const errors = [];
-
-  // ── Try Gemini ──
-  if ((provider === 'gemini' || errors.length > 0) && settings.geminiApiKey) {
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${settings.geminiApiKey}`;
-      const resp = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: `${systemPrompt}\n\n${userPrompt}` }] }],
-          generationConfig: { temperature: 0.1, maxOutputTokens: 2048, responseMimeType: 'application/json' },
-          safetySettings: [
-            { category: 'HARM_CATEGORY_HARASSMENT', threshold: 'BLOCK_NONE' },
-            { category: 'HARM_CATEGORY_HATE_SPEECH', threshold: 'BLOCK_NONE' },
-            { category: 'HARM_CATEGORY_SEXUALLY_EXPLICIT', threshold: 'BLOCK_NONE' },
-            { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_NONE' },
-          ],
-        }),
-      });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const data = await resp.json();
-      const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
-      return JSON.parse(text.replace(/```json|```/g, '').trim());
-    } catch (err) {
-      errors.push(err.message);
-      console.warn('[InboxGuard] Gemini batch failed:', err.message);
-    }
-  }
-
-  // ── Try Groq ──
-  if ((provider === 'groq' || errors.length > 0) && settings.groqApiKey) {
-    try {
-      const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'Authorization': `Bearer ${settings.groqApiKey}` },
-        body: JSON.stringify({
-          model: 'llama-3.3-70b-versatile',
-          messages: [{ role: 'system', content: systemPrompt }, { role: 'user', content: userPrompt }],
-          temperature: 0.1,
-          max_tokens: 2048,
-          response_format: { type: 'json_object' },
-        }),
-      });
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const data = await resp.json();
-      const text = data.choices?.[0]?.message?.content || '[]';
-      let parsed = JSON.parse(text.replace(/```json|```/g, '').trim());
-      if (!Array.isArray(parsed)) {
-        const key = Object.keys(parsed).find((k) => Array.isArray(parsed[k]));
-        parsed = key ? parsed[key] : [];
-      }
-      return parsed;
-    } catch (err) {
-      errors.push(err.message);
-      console.warn('[InboxGuard] Groq batch failed:', err.message);
-    }
-  }
-
-  // ── Rule-based fallback ──
-  return classifyWithRulesLocal(emails);
-}
-
-/**
- * Rule-based classifier (embedded in service worker for offline fallback)
- */
-function classifyWithRulesLocal(emails) {
-  const rules = {
-    finance: { from: ['bank', 'paypal', 'stripe', 'wise', 'mtn', 'vodafone', 'flutterwave', 'paystack', 'visa', 'gcb', 'ecobank'], subject: ['transaction', 'payment', 'receipt', 'invoice', 'bank', 'transfer', 'deposit', 'statement', 'balance', 'debit', 'credit', 'refund', 'billing', 'salary'], w: 0.95 },
-    shopping: { from: ['amazon', 'ebay', 'jumia', 'aliexpress', 'shopify', 'ups', 'fedex', 'dhl'], subject: ['order', 'shipped', 'delivered', 'tracking', 'shipment', 'purchase', 'package'], w: 0.9 },
-    work: { from: ['.gov', '.edu', 'slack', 'notion', 'jira', 'zoom', 'teams', 'ohcs'], subject: ['meeting', 'standup', 'review', 'agenda', 'project', 'quarterly', 'memo', 'report', 'proposal', 'directive'], w: 0.85 },
-    social: { from: ['facebook', 'twitter', 'instagram', 'linkedin', 'tiktok', 'discord', 'youtube', 'x.com'], subject: ['liked your', 'commented', 'mentioned', 'follower', 'friend request', 'tagged'], w: 0.85 },
-    newsletters: { from: ['substack', 'mailchimp', 'convertkit', 'beehiiv', 'ghost.io'], subject: ['newsletter', 'digest', 'weekly roundup', 'issue #', 'edition'], w: 0.8 },
-    notifications: { from: ['noreply', 'no-reply', 'notifications', 'alerts'], subject: ['notification', 'alert', 'reminder', 'verify', 'confirm', 'security', 'password', 'otp', 'sign-in'], w: 0.75 },
-    spam_candidate: { from: ['promo', 'marketing', 'deals', 'offers', 'info@'], subject: ['sale', 'discount', 'coupon', 'promo', 'limited time', 'act now', 'exclusive', 'free trial', 'win', 'claim your', "don't miss", 'last chance'], w: 0.7 },
-    important: { from: [], subject: ['urgent', 'asap', 'important', 'action required', 'critical', 'deadline', 'emergency'], w: 1.0 },
-    personal: { from: ['gmail.com', 'yahoo.com', 'hotmail.com', 'outlook.com', 'icloud.com'], subject: ['hey', 'hi', 'hello', 'birthday', 'wedding', 'dinner', 'coffee', 'weekend', 'family'], w: 0.6 },
-  };
-
-  return emails.map((email, index) => {
-    const f = (typeof email.from === 'string' ? email.from : '').toLowerCase();
-    const s = (email.subject || '').toLowerCase();
-    let best = 'notifications', bestScore = 0;
-    for (const [cat, r] of Object.entries(rules)) {
-      let score = 0;
-      for (const p of r.from) if (f.includes(p)) score += 3;
-      for (const k of r.subject) if (s.includes(k)) score += 2;
-      if (score * r.w > bestScore) { bestScore = score * r.w; best = cat; }
-    }
-    return { index, category: best, confidence: Math.min(0.95, Math.max(0.3, bestScore / 10)) };
-  });
 }
 
 // ─── Unsubscribe Actions ─────────────────────────────────────────
